@@ -1,0 +1,9 @@
+# 빌드 결과물
+/DesktopGCal.exe
+*.exe
+*.pdb
+bin/
+obj/
+# 시험 중에 생기는 파일
+*.log
+__pycache__/

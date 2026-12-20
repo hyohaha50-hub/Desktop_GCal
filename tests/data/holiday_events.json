@@ -1,0 +1,70 @@
+{
+ "kind": "calendar#events",
+ "items": [
+  {
+   "id": "h0",
+   "status": "confirmed",
+   "summary": "국민주권의 날",
+   "description": "기념일\n기념일을 숨기려면 Google Calendar 설정 > 대한민국의 휴일 캘린더로 이동하세요.",
+   "start": {
+    "date": "2026-12-03"
+   },
+   "end": {
+    "date": "2026-12-04"
+   },
+   "transparency": "transparent"
+  },
+  {
+   "id": "h1",
+   "status": "confirmed",
+   "summary": "크리스마스 이브",
+   "description": "기념일\n...",
+   "start": {
+    "date": "2026-12-24"
+   },
+   "end": {
+    "date": "2026-12-25"
+   },
+   "transparency": "transparent"
+  },
+  {
+   "id": "h2",
+   "status": "confirmed",
+   "summary": "크리스마스",
+   "description": "공휴일",
+   "start": {
+    "date": "2026-12-25"
+   },
+   "end": {
+    "date": "2026-12-26"
+   },
+   "transparency": "transparent"
+  },
+  {
+   "id": "h3",
+   "status": "confirmed",
+   "summary": "섣달 그믐날",
+   "description": "기념일\n...",
+   "start": {
+    "date": "2026-12-31"
+   },
+   "end": {
+    "date": "2027-01-01"
+   },
+   "transparency": "transparent"
+  },
+  {
+   "id": "h4",
+   "status": "confirmed",
+   "summary": "새해첫날",
+   "description": "공휴일",
+   "start": {
+    "date": "2027-01-01"
+   },
+   "end": {
+    "date": "2027-01-02"
+   },
+   "transparency": "transparent"
+  }
+ ]
+}

@@ -1,0 +1,356 @@
+{
+ "kind": "calendar#events",
+ "items": [
+  {
+   "id": "e0",
+   "status": "confirmed",
+   "summary": "도면 검토",
+   "colorId": "11",
+   "start": {
+    "date": "2026-11-30"
+   },
+   "end": {
+    "date": "2026-12-01"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e1",
+   "status": "confirmed",
+   "summary": "프로젝트 착수 (완료)",
+   "colorId": "8",
+   "start": {
+    "date": "2026-12-02"
+   },
+   "end": {
+    "date": "2026-12-03"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e2",
+   "status": "confirmed",
+   "summary": "메일 회신 (완료)",
+   "colorId": "8",
+   "start": {
+    "date": "2026-12-02"
+   },
+   "end": {
+    "date": "2026-12-03"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e3",
+   "status": "confirmed",
+   "summary": "자료 메일 전송 (완료)",
+   "colorId": "8",
+   "start": {
+    "date": "2026-12-03"
+   },
+   "end": {
+    "date": "2026-12-04"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e4",
+   "status": "confirmed",
+   "summary": "택배 보내기 (완료)",
+   "colorId": "8",
+   "start": {
+    "date": "2026-12-03"
+   },
+   "end": {
+    "date": "2026-12-04"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e5",
+   "status": "confirmed",
+   "summary": "설계안 전달 (완료)",
+   "colorId": "8",
+   "start": {
+    "date": "2026-12-03"
+   },
+   "end": {
+    "date": "2026-12-04"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e6",
+   "status": "confirmed",
+   "summary": "견적서 보내기",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-03"
+   },
+   "end": {
+    "date": "2026-12-04"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e7",
+   "status": "confirmed",
+   "summary": "현장 방문",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-03"
+   },
+   "end": {
+    "date": "2026-12-04"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e8",
+   "status": "confirmed",
+   "summary": "주간 회의",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-05"
+   },
+   "end": {
+    "date": "2026-12-06"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e9",
+   "status": "confirmed",
+   "summary": "일정 협의 (완료)",
+   "colorId": "8",
+   "start": {
+    "date": "2026-12-07"
+   },
+   "end": {
+    "date": "2026-12-08"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e10",
+   "status": "confirmed",
+   "summary": "자료 백업 (완료)",
+   "colorId": "8",
+   "start": {
+    "date": "2026-12-07"
+   },
+   "end": {
+    "date": "2026-12-08"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e11",
+   "status": "confirmed",
+   "summary": "자료 정리",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-08"
+   },
+   "end": {
+    "date": "2026-12-09"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e12",
+   "status": "confirmed",
+   "summary": "거래처 통화",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-09"
+   },
+   "end": {
+    "date": "2026-12-10"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e13",
+   "status": "confirmed",
+   "summary": "보고서 초안",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-09"
+   },
+   "end": {
+    "date": "2026-12-10"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e14",
+   "status": "confirmed",
+   "summary": "장보기",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-11"
+   },
+   "end": {
+    "date": "2026-12-12"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e15",
+   "status": "confirmed",
+   "summary": "운동",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-11"
+   },
+   "end": {
+    "date": "2026-12-12"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e16",
+   "status": "confirmed",
+   "summary": "책 반납",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-12"
+   },
+   "end": {
+    "date": "2026-12-13"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e17",
+   "status": "confirmed",
+   "summary": "청구서 발송 (완료)",
+   "colorId": "8",
+   "start": {
+    "date": "2026-12-15"
+   },
+   "end": {
+    "date": "2026-12-16"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e18",
+   "status": "confirmed",
+   "summary": "가족 모임",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-16"
+   },
+   "end": {
+    "date": "2026-12-17"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e19",
+   "status": "confirmed",
+   "summary": "정기 점검",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-17"
+   },
+   "end": {
+    "date": "2026-12-18"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e20",
+   "status": "confirmed",
+   "summary": "동호회 모임",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-20"
+   },
+   "end": {
+    "date": "2026-12-21"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e21",
+   "status": "confirmed",
+   "summary": "세미나 신청",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-22"
+   },
+   "end": {
+    "date": "2026-12-23"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e22",
+   "status": "confirmed",
+   "summary": "서류 제출",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-23"
+   },
+   "end": {
+    "date": "2026-12-24"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e23",
+   "status": "confirmed",
+   "summary": "도면 검토 2",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-26"
+   },
+   "end": {
+    "date": "2026-12-27"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e24",
+   "status": "confirmed",
+   "summary": "견적서 보내기 2",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-27"
+   },
+   "end": {
+    "date": "2026-12-28"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e25",
+   "status": "confirmed",
+   "summary": "아침 약속",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-29"
+   },
+   "end": {
+    "date": "2026-12-30"
+   },
+   "eventType": "default"
+  },
+  {
+   "id": "e26",
+   "status": "confirmed",
+   "summary": "치과 예약",
+   "colorId": "11",
+   "start": {
+    "date": "2026-12-31"
+   },
+   "end": {
+    "date": "2027-01-01"
+   },
+   "eventType": "default"
+  }
+ ]
+}
