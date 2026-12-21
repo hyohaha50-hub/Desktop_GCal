@@ -145,6 +145,8 @@ namespace DesktopGCal
                     wa.Width * (100 - s.MarginLeft - s.MarginRight) / 100f,
                     wa.Height * (100 - s.MarginTop - s.MarginBottom) / 100f);
 
+                u *= SmallPanelFactor(s);
+
                 int alpha = s.BackgroundKind == "image" ? (int)Math.Round(255 * s.PanelOpacity / 100.0) : 255;
                 using (GraphicsPath path = RoundRect(panel, 12f * u))
                 using (SolidBrush b = new SolidBrush(Color.FromArgb(alpha, pal.Panel)))
@@ -155,6 +157,17 @@ namespace DesktopGCal
                 DrawCalendar(g, q, pal, panel, u);
             }
             return bmp;
+        }
+
+        // 달력 판을 작게 잡았을 때 글자도 따라 줄이는 배수(0.6~1).
+        // 판이 화면의 75% 보다 넓고 높으면 1 이라, 여백을 조금 늘린 정도로는 글자 크기가 바뀌지 않습니다.
+        public static float SmallPanelFactor(Settings s)
+        {
+            float w = (100 - s.MarginLeft - s.MarginRight) / 75f;
+            float h = (100 - s.MarginTop - s.MarginBottom) / 75f;
+            float f = Math.Min(w, h);
+            if (f >= 1f) return 1f;
+            return Math.Max(0.6f, (float)Math.Sqrt(f));
         }
 
         static void DrawBackground(Graphics g, Settings s, int W, int H)

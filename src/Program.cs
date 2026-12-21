@@ -16,7 +16,7 @@ namespace DesktopGCal
     {
         public const string Title = "바탕화면 구글 캘린더";
 
-        public const string Version = "1.0.2";
+        public const string Version = "2.0.0";
         public const string ShowEventName = "Local\\DesktopGCal.ShowSettings";
         static bool errorShown;
 
@@ -117,6 +117,16 @@ namespace DesktopGCal
         ToolStripMenuItem refreshItem;
         RefreshDialog refreshDialog;
         AddEventDialog addDialog;
+        PositionForm positionForm;
+        readonly System.Windows.Forms.Timer soonTimer;   // 화면 구성이 바뀐 뒤 곧바로 다시 그리기
+
+        // 이 프로그램에서 방금 넣은 일정. 구글에서 다시 읽은 목록에 나타날 때까지 달력에 같이 그립니다.
+        class PendingAdd
+        {
+            public CalEvent Ev;
+            public DateTime At;
+        }
+        readonly List<PendingAdd> pending = new List<PendingAdd>();
 
         Settings settings;
         List<CalEvent> events;
@@ -159,6 +169,15 @@ namespace DesktopGCal
             timer.Interval = 15000;
             timer.Tick += delegate(object s, EventArgs e) { Tick(); };
             timer.Start();
+
+            soonTimer = new System.Windows.Forms.Timer();
+            soonTimer.Interval = 3000;
+            soonTimer.Tick += delegate(object s, EventArgs e)
+            {
+                soonTimer.Stop();
+                lastSignature = null;
+                Rerender();
+            };
 
             StartShowListener();
 
@@ -206,6 +225,7 @@ namespace DesktopGCal
         {
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Items.Add("일정 적기…", null, delegate(object s, EventArgs e) { ShowAddEvent(); });
+            menu.Items.Add("달력 위치 정하기…", null, delegate(object s, EventArgs e) { ShowPosition(); });
             menu.Items.Add("지금 새로 고침", null, delegate(object s, EventArgs e) { RefreshNow(true); });
             menu.Items.Add("구글 캘린더 열기", null, delegate(object s, EventArgs e) { OpenUrl("https://calendar.google.com/calendar/u/0/r/month"); });
             refreshItem = new ToolStripMenuItem("갱신 시간 바꾸기…");
@@ -300,6 +320,7 @@ namespace DesktopGCal
                 }
                 form = new SettingsForm(settings.Clone(), icon, StatusLine());
                 form.Saved += delegate(Settings updated) { ApplySettings(updated); };
+                form.PositionRequested += delegate { ShowPosition(); };
                 form.FormClosed += delegate(object s, FormClosedEventArgs e) { form = null; };
                 form.Show();
                 BringToFront(form);
@@ -324,7 +345,7 @@ namespace DesktopGCal
                 }
                 addDialog = new AddEventDialog(icon);
                 // 바로 넣었으면 곧바로, 브라우저로 넘겼으면 저장할 시간을 두고 새로 읽습니다.
-                addDialog.Added += delegate { if (settings.Mode.Length > 0 && !settings.Paused) nextFetch = DateTime.Now.AddSeconds(3); };
+                addDialog.Added += delegate(string title, DateTime day) { OnEventAdded(title, day); };
                 addDialog.OpenedBrowser += delegate { if (settings.Mode.Length > 0 && !settings.Paused) nextFetch = DateTime.Now.AddSeconds(60); };
                 addDialog.FormClosed += delegate(object s, FormClosedEventArgs e) { addDialog = null; };
                 addDialog.Show();
@@ -336,6 +357,108 @@ namespace DesktopGCal
                 addDialog = null;
                 Program.ShowError("일정 적기 창을 열지 못했습니다.", ex);
             }
+        }
+
+        // 방금 넣은 일정을 다음 읽기를 기다리지 않고 달력에 바로 그립니다.
+        void OnEventAdded(string title, DateTime day)
+        {
+            CalEvent ev = new CalEvent();
+            ev.Title = title;
+            ev.AllDay = true;
+            ev.Start = day.Date;
+            ev.End = day.Date.AddDays(1);
+            ev.ColorHex = AddedColor(title);
+            ev.Order = 1;
+            PendingAdd p = new PendingAdd();
+            p.Ev = ev;
+            p.At = DateTime.Now;
+            pending.Add(p);
+            if (settings.Mode.Length == 0 || settings.Paused) return;
+            if (!HasSame(events, ev)) events.Add(ev);
+            Rerender();
+            nextFetch = DateTime.Now.AddSeconds(3);
+        }
+
+        // 넣은 일정을 달력에 칠할 색: 구글에 넣은 색(빨강, colorId 11)과 맞춥니다.
+        // 비공개 주소 방식은 색을 규칙으로 칠하므로 그 규칙을 따릅니다.
+        string AddedColor(string title)
+        {
+            if (settings.Mode == "ical")
+            {
+                if (settings.DoneMarker.Length > 0 && title.IndexOf(settings.DoneMarker, StringComparison.OrdinalIgnoreCase) >= 0) return settings.DoneColor;
+                foreach (FeedConfig f in settings.Feeds) if (!f.Holiday && !string.IsNullOrEmpty(f.Color)) return f.Color;
+            }
+            return "#D50000";
+        }
+
+        static bool HasSame(List<CalEvent> list, CalEvent ev)
+        {
+            foreach (CalEvent e in list)
+                if (e.AllDay && e.Start == ev.Start && string.Equals(e.Title, ev.Title, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        // 새로 읽은 목록에 아직 안 나온 '방금 넣은 일정'을 더합니다.
+        // 구글 로그인 방식은 넣자마자 읽히므로 2분, 비공개 주소는 구글이 늦게 반영할 수 있어 24시간까지 기다립니다.
+        void MergePending()
+        {
+            TimeSpan limit = settings.Mode == "oauth" ? TimeSpan.FromMinutes(2) : TimeSpan.FromHours(24);
+            for (int i = pending.Count - 1; i >= 0; i--)
+            {
+                PendingAdd p = pending[i];
+                if (HasSame(events, p.Ev) || DateTime.Now - p.At > limit)
+                {
+                    pending.RemoveAt(i);
+                    continue;
+                }
+                events.Add(p.Ev);
+            }
+        }
+
+        // 달력 위치 정하기: 바탕화면 위에 틀을 띄워 마우스로 자리와 크기를 정합니다.
+        void ShowPosition()
+        {
+            try
+            {
+                if (positionForm != null && !positionForm.IsDisposed)
+                {
+                    BringToFront(positionForm);
+                    positionForm.TopMost = true;
+                    return;
+                }
+                positionForm = new PositionForm(settings, Wallpaper.ListMonitors(), icon);
+                positionForm.Chosen += delegate(PositionResult r) { ApplyPosition(r); };
+                positionForm.FormClosed += delegate(object s, FormClosedEventArgs e) { positionForm = null; };
+                positionForm.Show();
+                positionForm.Activate();
+            }
+            catch (Exception ex)
+            {
+                Log.Error("달력 위치 창 열기", ex);
+                positionForm = null;
+                Program.ShowError("달력 위치 창을 열지 못했습니다.", ex);
+            }
+        }
+
+        void ApplyPosition(PositionResult r)
+        {
+            settings.MarginLeft = r.Left;
+            settings.MarginTop = r.Top;
+            settings.MarginRight = r.Right;
+            settings.MarginBottom = r.Bottom;
+            // '모든 모니터에'가 아니면, 틀을 놓은 모니터에 달력을 그립니다(주 모니터에 놓았으면 '주 모니터에만').
+            if (!settings.AllMonitors) settings.MonitorId = r.Primary ? "" : (r.MonitorId ?? "");
+            try { settings.Save(); }
+            catch (Exception ex)
+            {
+                Log.Error("설정 저장", ex);
+                MessageBox.Show("설정을 저장하지 못했습니다: " + ex.Message, Program.Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            Log.Write("달력 위치를 바꿨습니다: 여백 " + settings.MarginLeft + "/" + settings.MarginTop + "/" + settings.MarginRight + "/" + settings.MarginBottom
+                + (settings.AllMonitors ? " · 모든 모니터" : (settings.MonitorId.Length == 0 ? " · 주 모니터" : " · 모니터 " + r.MonitorNumber)));
+            if (form != null && !form.IsDisposed) form.SetPosition(settings);
+            lastSignature = null;
+            Rerender();
         }
 
         // 구글 캘린더를 새로 읽는 간격만 바꾸는 작은 창
@@ -478,6 +601,7 @@ namespace DesktopGCal
             {
                 events = result.Events;
                 CalendarService.SaveCache(events);
+                MergePending();
                 lastFetchOk = DateTime.Now;
                 authRequired = false;
                 authBalloonShown = false;
@@ -594,8 +718,8 @@ namespace DesktopGCal
 
         void OnDisplayChanged(object sender, EventArgs e)
         {
-            // 모니터를 꽂거나 해상도가 바뀌면 조금 기다렸다가 다시 그립니다.
-            Post(delegate { rerenderAt = DateTime.Now.AddSeconds(4); });
+            // 모니터를 꽂거나 해상도가 바뀌면 3초 기다렸다가 다시 그립니다(연달아 오는 신호는 마지막 것만).
+            Post(delegate { soonTimer.Stop(); soonTimer.Start(); });
         }
 
         void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
@@ -653,6 +777,8 @@ namespace DesktopGCal
                 SystemEvents.PowerModeChanged -= OnPowerModeChanged;
                 SystemEvents.TimeChanged -= OnTimeChanged;
                 if (timer != null) timer.Dispose();
+                if (soonTimer != null) soonTimer.Dispose();
+                if (positionForm != null && !positionForm.IsDisposed) positionForm.Dispose();
                 if (tray != null)
                 {
                     tray.Visible = false;

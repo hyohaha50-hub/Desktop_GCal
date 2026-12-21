@@ -10,8 +10,13 @@ namespace DesktopGCal
     public class SettingsForm : Form
     {
         public event Action<Settings> Saved;
+        public event Action PositionRequested;   // '마우스로 정하기…' 단추
 
         readonly Settings s;
+        TableLayoutPanel connectRoot, pnlLogin, pnlWriteHead;
+        Label hintWrite;
+        // 화면 목록의 셋째 줄부터 들어가는 모니터 id (첫 줄 = 주 모니터, 둘째 줄 = 모든 모니터)
+        List<string> monitorIds = new List<string>();
         volatile bool cancelLogin;
         bool loginRunning;
         List<CalendarInfo> calendars = new List<CalendarInfo>();
@@ -170,13 +175,16 @@ namespace DesktopGCal
 
         void BuildConnectPage(TabPage page)
         {
-            // 한 줄에 하나씩 쌓고, 비공개 주소 칸(여섯째 줄)만 창 크기를 따라 늘어납니다.
+            // 한 줄에 하나씩 쌓고, 비공개 주소 칸(일곱째 줄)만 창 크기를 따라 늘어납니다.
+            // 구글 로그인 칸(pnlLogin)은 두 방식이 같이 씁니다: 구글 로그인 방식이면 셋째 줄,
+            // 비공개 주소 방식이면 아홉째 줄(일정을 바로 넣을 때만 필요한 선택 단계)에 놓습니다.
             TableLayoutPanel root = new TableLayoutPanel();
+            connectRoot = root;
             root.ColumnCount = 1;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowCount = 7;
-            for (int i = 0; i < 7; i++)
-                root.RowStyles.Add(i == 5 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
+            root.RowCount = 10;
+            for (int i = 0; i < 10; i++)
+                root.RowStyles.Add(i == 6 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
             root.Dock = DockStyle.Fill;
             root.AutoScroll = true;
             page.Controls.Add(root);
@@ -188,21 +196,23 @@ namespace DesktopGCal
             root.Controls.Add(rbOAuth, 0, 0);
             root.Controls.Add(MakeIndentedHint("일정 색이 구글 캘린더 그대로 나옵니다. 준비 단계가 더 많습니다.", 460), 0, 1);
 
-            pnlOAuth = MakeStack(22);
+            pnlLogin = MakeStack(22);
             FlowLayoutPanel r1 = MakeRow();
             btnClient = MakeButton("① 클라이언트 파일 고르기…");
             btnClient.Click += delegate(object o, EventArgs e) { ChooseClientFile(); };
             lblClient = MakeLabel("");
             r1.Controls.Add(btnClient);
             r1.Controls.Add(lblClient);
-            pnlOAuth.Controls.Add(r1);
+            pnlLogin.Controls.Add(r1);
 
             chkWrite = new CheckBox();
             chkWrite.Text = "이 프로그램에서 일정도 적기 (구글에 일정 관리 권한도 요청)";
             chkWrite.AutoSize = true;
-            pnlOAuth.Controls.Add(chkWrite);
-            pnlOAuth.Controls.Add(MakeHint("켜거나 끈 뒤에는 ② 로 다시 로그인해야 바뀝니다. 끄면 읽기 권한만 요청합니다.", 440));
+            pnlLogin.Controls.Add(chkWrite);
+            hintWrite = MakeHint("켜거나 끈 뒤에는 ② 로 다시 로그인해야 바뀝니다. 끄면 읽기 권한만 요청합니다.", 440);
+            pnlLogin.Controls.Add(hintWrite);
 
+            pnlOAuth = MakeStack(22);
             FlowLayoutPanel r2 = MakeRow();
             btnLogin = MakeButton("② 구글 로그인");
             btnLogin.Click += delegate(object o, EventArgs e) { LoginClicked(); };
@@ -212,7 +222,8 @@ namespace DesktopGCal
             r2.Controls.Add(btnLogin);
             r2.Controls.Add(btnLogout);
             r2.Controls.Add(lblLogin);
-            pnlOAuth.Controls.Add(r2);
+            pnlLogin.Controls.Add(r2);
+            root.Controls.Add(pnlLogin, 0, 2);
 
             chkFollowGoogle = new CheckBox();
             chkFollowGoogle.Text = "구글 캘린더 화면에서 체크해 둔 캘린더를 그대로 보여 주기";
@@ -230,15 +241,15 @@ namespace DesktopGCal
             r3.Controls.Add(clbCals);
             r3.Controls.Add(btnLoadCals);
             pnlOAuth.Controls.Add(r3);
-            root.Controls.Add(pnlOAuth, 0, 2);
+            root.Controls.Add(pnlOAuth, 0, 3);
 
             rbIcal = new RadioButton();
             rbIcal.Text = "비공개 주소(iCal)로 연결";
             rbIcal.AutoSize = true;
             rbIcal.Margin = Ui.P(3, 10, 3, 3);
             rbIcal.CheckedChanged += delegate(object o, EventArgs e) { UpdateEnabled(); };
-            root.Controls.Add(rbIcal, 0, 3);
-            root.Controls.Add(MakeIndentedHint("준비가 간단합니다. 색은 아래 규칙으로 칠합니다.", 460), 0, 4);
+            root.Controls.Add(rbIcal, 0, 4);
+            root.Controls.Add(MakeIndentedHint("준비가 간단합니다. 색은 아래 규칙으로 칠합니다.", 460), 0, 5);
 
             // 비공개 주소 칸: 목록 줄만 늘어나고 나머지는 제 크기
             pnlIcal = new TableLayoutPanel();
@@ -300,9 +311,18 @@ namespace DesktopGCal
             r5.Controls.Add(btnDoneColor);
             pnlIcal.Controls.Add(r5, 0, 2);
             pnlIcal.Controls.Add(MakeHint("비공개 주소는 비밀번호처럼 다뤄 주세요. 이 PC 의 윈도우 계정으로만 풀 수 있게 보호해서 저장하고, 화면에는 다시 보여 주지 않습니다.", 460), 0, 3);
-            root.Controls.Add(pnlIcal, 0, 5);
+            root.Controls.Add(pnlIcal, 0, 6);
 
-            root.Controls.Add(MakeHint("일정 적기를 켜지 않으면 구글 캘린더를 읽기만 합니다. 준비 순서는 함께 드린 설명서에 있습니다.", 480), 0, 6);
+            // 비공개 주소로 읽으면서 일정만 구글 로그인으로 바로 넣는 길(선택)
+            pnlWriteHead = MakeStack(22);
+            pnlWriteHead.Margin = Ui.P(22, 4, 0, 0);
+            Label writeTitle = MakeLabel("이 프로그램에서 일정을 바로 넣으려면 (선택)");
+            writeTitle.Font = new Font(Font, FontStyle.Bold);
+            pnlWriteHead.Controls.Add(writeTitle);
+            pnlWriteHead.Controls.Add(MakeHint("비공개 주소는 읽기 전용입니다. 아래 ①, ② 로 구글 로그인을 해 두면, 읽기는 비공개 주소 그대로 두고 '일정 적기…'에서 구글 캘린더에 바로 넣습니다. 하지 않으면 브라우저의 구글 캘린더 화면으로 넘겨서 저장합니다.", 470));
+            root.Controls.Add(pnlWriteHead, 0, 7);
+
+            root.Controls.Add(MakeHint("일정 적기를 켜지 않으면 구글 캘린더를 읽기만 합니다. 준비 순서는 함께 드린 설명서에 있습니다.", 480), 0, 9);
         }
 
         // 목록 폭이 바뀌면 '이름' 열이 남는 폭을 차지하게 합니다.
@@ -372,12 +392,20 @@ namespace DesktopGCal
             AddRow(t, "달력 판 불투명도(%)", numOpacity, "그림 배경일 때만 쓰입니다. 낮출수록 뒤 그림이 비칩니다.");
 
             FlowLayoutPanel margins = MakeRow();
-            numLeft = MakeNumber(0, 60); numTop = MakeNumber(0, 60); numRight = MakeNumber(0, 60); numBottom = MakeNumber(0, 60);
+            int mm = Settings.MaxMargin;
+            numLeft = MakeNumber(0, mm); numTop = MakeNumber(0, mm); numRight = MakeNumber(0, mm); numBottom = MakeNumber(0, mm);
             margins.Controls.Add(MakeLabel("왼쪽")); margins.Controls.Add(numLeft);
             margins.Controls.Add(MakeLabel("위")); margins.Controls.Add(numTop);
             margins.Controls.Add(MakeLabel("오른쪽")); margins.Controls.Add(numRight);
             margins.Controls.Add(MakeLabel("아래")); margins.Controls.Add(numBottom);
-            AddRow(t, "여백(화면의 %)", margins, "바탕화면 아이콘이 달력을 가리면 그쪽 여백을 늘리세요.");
+            Button btnPosition = MakeButton("마우스로 정하기…");
+            btnPosition.Click += delegate(object o, EventArgs e)
+            {
+                Action h = PositionRequested;
+                if (h != null) h();
+            };
+            AddRow(t, "달력 자리 · 여백(화면의 %)", margins);
+            AddRow(t, "", btnPosition, "여백이 달력의 자리와 크기를 정합니다. '마우스로 정하기…'를 누르면 바탕화면에 틀이 떠서 끌어 옮길 수 있습니다(정하면 바로 적용). 왼쪽+오른쪽, 위+아래는 각각 80 까지.");
 
             cbFont = new ComboBox();
             cbFont.DropDownStyle = ComboBoxStyle.DropDown;
@@ -399,7 +427,60 @@ namespace DesktopGCal
             AddRow(t, "갱신 시간(분)", numRefresh, "구글 캘린더를 몇 분마다 새로 읽을지 정합니다. 1~240분.");
 
             cbMonitors = MakeCombo(new string[] { "주 모니터에만", "모든 모니터에" });
-            AddRow(t, "달력을 보여 줄 화면", cbMonitors, "주 모니터에만 두면 다른 모니터의 배경화면은 건드리지 않습니다.");
+            cbMonitors.Width = Ui.S(280);
+            AddRow(t, "달력을 보여 줄 화면", cbMonitors, "달력을 그리지 않는 모니터의 배경화면은 건드리지 않습니다. 모니터 번호는 왼쪽 화면부터 셉니다. 고른 모니터가 연결돼 있지 않을 때는 주 모니터에 그립니다.");
+        }
+
+        // 화면 목록을 지금 연결된 모니터로 채우고, 설정값에 맞는 줄을 고릅니다.
+        void FillMonitors()
+        {
+            cbMonitors.Items.Clear();
+            monitorIds.Clear();
+            cbMonitors.Items.Add("주 모니터에만");
+            cbMonitors.Items.Add("모든 모니터에");
+            try
+            {
+                List<MonitorInfo> list = Wallpaper.ListMonitors();
+                if (list.Count > 1)
+                {
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        if (list[i].Id.Length == 0) continue;
+                        cbMonitors.Items.Add(Wallpaper.Describe(list[i], i + 1) + "에만");
+                        monitorIds.Add(list[i].Id);
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Error("모니터 목록", ex); }
+            int sel = 0;
+            if (s.AllMonitors) sel = 1;
+            else if (s.MonitorId.Length > 0)
+            {
+                int at = -1;
+                for (int i = 0; i < monitorIds.Count; i++)
+                    if (string.Equals(monitorIds[i], s.MonitorId, StringComparison.OrdinalIgnoreCase)) { at = i; break; }
+                if (at < 0)
+                {
+                    // 전에 고른 모니터가 지금은 연결돼 있지 않음: 고른 것을 잃지 않게 한 줄로 남깁니다.
+                    cbMonitors.Items.Add("전에 고른 모니터에만 (지금은 연결 안 됨)");
+                    monitorIds.Add(s.MonitorId);
+                    at = monitorIds.Count - 1;
+                }
+                sel = 2 + at;
+            }
+            cbMonitors.SelectedIndex = sel;
+        }
+
+        // '달력 위치 정하기'로 자리가 바뀌었을 때 열려 있는 설정 창의 값도 맞춥니다(나중에 저장할 때 옛 값으로 되돌아가지 않게).
+        public void SetPosition(Settings current)
+        {
+            if (IsDisposed) return;
+            s.MarginLeft = current.MarginLeft; s.MarginTop = current.MarginTop;
+            s.MarginRight = current.MarginRight; s.MarginBottom = current.MarginBottom;
+            s.AllMonitors = current.AllMonitors;
+            s.MonitorId = current.MonitorId;
+            numLeft.Value = s.MarginLeft; numTop.Value = s.MarginTop; numRight.Value = s.MarginRight; numBottom.Value = s.MarginBottom;
+            FillMonitors();
         }
 
         static ComboBox MakeCombo(string[] items)
@@ -482,7 +563,7 @@ namespace DesktopGCal
             cbLines.SelectedIndex = s.TitleLines > 1 ? 1 : 0;
             cbWeekStart.SelectedIndex = s.WeekStartsMonday ? 1 : 0;
             numRefresh.Value = s.RefreshMinutes;
-            cbMonitors.SelectedIndex = s.AllMonitors ? 1 : 0;
+            FillMonitors();
 
             if (s.Mode == "oauth" && GoogleAuth.HasToken) LoadCalendarsAsync();
         }
@@ -515,6 +596,12 @@ namespace DesktopGCal
             // 고른 방식의 칸만 보여 줍니다(창이 길어져 글자가 잘리거나 스크롤이 생기지 않게).
             pnlOAuth.Visible = oauth;
             pnlIcal.Visible = !oauth;
+            // 구글 로그인 칸은 두 방식이 같이 씁니다. 비공개 주소 방식에서는 일정 넣기 전용이라 권한 체크 칸을 숨깁니다.
+            pnlWriteHead.Visible = !oauth;
+            chkWrite.Visible = oauth;
+            hintWrite.Visible = oauth;
+            int loginRow = oauth ? 2 : 8;
+            if (connectRoot.GetRow(pnlLogin) != loginRow) connectRoot.SetRow(pnlLogin, loginRow);
             bool hasClient = GoogleAuth.HasClient;
             bool hasToken = GoogleAuth.HasToken;
             btnLogin.Enabled = hasClient;
@@ -588,7 +675,9 @@ namespace DesktopGCal
             s.TitleLines = cbLines.SelectedIndex == 1 ? 2 : 1;
             s.WeekStartsMonday = cbWeekStart.SelectedIndex == 1;
             s.RefreshMinutes = (int)numRefresh.Value;
-            s.AllMonitors = cbMonitors.SelectedIndex == 1;
+            int mon = cbMonitors.SelectedIndex;
+            s.AllMonitors = mon == 1;
+            s.MonitorId = mon >= 2 && mon - 2 < monitorIds.Count ? monitorIds[mon - 2] : "";
             s.Normalize();
             return true;
         }
@@ -633,7 +722,8 @@ namespace DesktopGCal
             }
             loginRunning = true;
             cancelLogin = false;
-            GoogleAuth.RequestWrite = chkWrite.Checked;   // 일정 적기를 켰을 때만 쓰기 권한도 요청
+            // 일정 적기를 켰을 때만 쓰기 권한도 요청. 비공개 주소 방식에서의 로그인은 일정 넣기가 목적이라 늘 요청합니다.
+            GoogleAuth.RequestWrite = chkWrite.Checked || rbIcal.Checked;
             lblLogin.Text = "브라우저에서 로그인해 주세요…";
             RefreshOAuthLabels();
             UpdateEnabled();
@@ -1063,7 +1153,7 @@ namespace DesktopGCal
     // 일정 하나를 적어 구글 캘린더에 넣는 작은 창. 넣기만 하고, 고치거나 지우지 않습니다.
     class AddEventDialog : Form
     {
-        public event Action Added;           // 구글에 바로 넣은 뒤
+        public event Action<string, DateTime> Added;   // 구글에 바로 넣은 뒤(제목, 날짜)
         public event Action OpenedBrowser;   // 구글 캘린더 화면으로 넘긴 뒤
         readonly DateTimePicker dtp;
         readonly TextBox txtTitle;
@@ -1163,8 +1253,8 @@ namespace DesktopGCal
             bool direct = GoogleAuth.CanWrite;
             btnAdd.Text = direct ? "구글 캘린더에 넣기" : "구글 캘린더에서 열기";
             lblMode.Text = direct
-                ? "종일 일정으로 바로 넣습니다. 빨간색, 알림 없음."
-                : "브라우저에 구글 캘린더의 새 일정 화면이 날짜와 제목이 채워진 채 열립니다. 거기서 '저장'을 눌러야 들어갑니다.";
+                ? "구글 캘린더(내 기본 캘린더)에 종일 일정으로 바로 넣습니다. 빨간색, 알림 없음. 넣으면 바탕화면 달력에도 곧바로 나옵니다."
+                : "브라우저에 구글 캘린더의 새 일정 화면이 날짜와 제목이 채워진 채 열립니다. 거기서 '저장'을 눌러야 들어갑니다. 바로 넣으려면 설정 > 구글 연결에서 ①, ② 구글 로그인을 해 주세요.";
         }
 
         void AddClicked()
@@ -1202,8 +1292,8 @@ namespace DesktopGCal
                             lblStatus.Text = "넣었습니다: " + day.ToString("M월 d일", System.Globalization.CultureInfo.InvariantCulture) + " " + title;
                             txtTitle.Text = "";
                             txtTitle.Focus();
-                            Action h = Added;
-                            if (h != null) h();
+                            Action<string, DateTime> h = Added;
+                            if (h != null) h(title, day);
                         }
                         else
                         {

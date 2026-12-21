@@ -151,21 +151,30 @@ namespace DesktopGCal
                     m.Bounds = b;
                     m.Scale = ScaleFor(b);
                     m.WorkArea = Rectangle.Empty;
+                    // 화면 목록에서 가장 많이 겹치는 화면을 짝으로 봅니다(사각형이 한 픽셀이라도 다르면 못 찾던 것을 고침).
+                    Screen best = null;
+                    long bestArea = 0;
                     foreach (Screen sc in screens)
                     {
-                        if (sc.Bounds == b)
-                        {
-                            m.WorkArea = sc.WorkingArea;
-                            m.Primary = sc.Primary;
-                            break;
-                        }
+                        Rectangle x = Rectangle.Intersect(sc.Bounds, b);
+                        long area = (long)x.Width * x.Height;
+                        if (area > bestArea) { bestArea = area; best = sc; }
+                    }
+                    if (best != null && bestArea * 2 >= (long)b.Width * b.Height)
+                    {
+                        m.Primary = best.Primary;
+                        Rectangle wa = Rectangle.Intersect(best.WorkingArea, b);
+                        if (wa.Width >= 200 && wa.Height >= 150) m.WorkArea = wa;
+                    }
+                    else
+                    {
+                        m.Primary = b.Left == 0 && b.Top == 0;
                     }
                     if (m.WorkArea.IsEmpty)
                     {
-                        // 화면 목록과 짝이 안 맞으면 아래쪽 작업 표시줄 높이만큼 비워 둡니다.
+                        // 작업 영역을 못 구하면 아래쪽 작업 표시줄 높이만큼 비워 둡니다.
                         int taskbar = (int)Math.Round(48 * m.Scale);
                         m.WorkArea = new Rectangle(b.Left, b.Top, b.Width, Math.Max(100, b.Height - taskbar));
-                        m.Primary = b.Left == 0 && b.Top == 0;
                     }
                     list.Add(m);
                 }
@@ -174,7 +183,71 @@ namespace DesktopGCal
                     Log.Error("모니터 정보 읽기", ex);
                 }
             }
+            // 왼쪽 화면부터(같으면 위쪽부터) 번호를 매깁니다.
+            list.Sort(delegate(MonitorInfo a, MonitorInfo c)
+            {
+                if (a.Bounds.Left != c.Bounds.Left) return a.Bounds.Left.CompareTo(c.Bounds.Left);
+                return a.Bounds.Top.CompareTo(c.Bounds.Top);
+            });
             return list;
+        }
+
+        // 지금 연결된 모니터 목록(설정 창의 목록과 '달력 위치 정하기' 틀이 씁니다).
+        public static List<MonitorInfo> ListMonitors()
+        {
+            List<MonitorInfo> list = new List<MonitorInfo>();
+            if (!AppPaths.IsWindows) return list;
+            IDesktopWallpaper dw = TryCreate();
+            try
+            {
+                if (dw != null) list = ReadMonitors(dw);
+            }
+            catch (Exception ex) { Log.Error("모니터 목록 읽기", ex); }
+            finally { Release(dw); }
+            if (list.Count == 0)
+            {
+                // IDesktopWallpaper 를 못 쓰면 주 모니터 하나만 알려 줍니다(그릴 때도 주 모니터에만 그립니다).
+                try
+                {
+                    Screen p = Screen.PrimaryScreen;
+                    MonitorInfo m = new MonitorInfo();
+                    m.Bounds = p.Bounds;
+                    m.WorkArea = p.WorkingArea;
+                    m.Primary = true;
+                    m.Scale = PrimaryScale();
+                    list.Add(m);
+                }
+                catch (Exception ex) { Log.Error("모니터 목록 읽기", ex); }
+            }
+            return list;
+        }
+
+        // 목록에 보여 줄 이름. 예: "모니터 2 (1920×1080, 주 모니터)"
+        public static string Describe(MonitorInfo m, int number)
+        {
+            return "모니터 " + number.ToString(CultureInfo.InvariantCulture) + " (" + m.Bounds.Width.ToString(CultureInfo.InvariantCulture)
+                + "×" + m.Bounds.Height.ToString(CultureInfo.InvariantCulture) + (m.Primary ? ", 주 모니터" : "") + ")";
+        }
+
+        // 설정에 따라 달력을 그릴 모니터를 고릅니다: 모든 모니터 / 고른 모니터 하나 / 주 모니터.
+        // 고른 모니터가 지금 연결돼 있지 않으면 주 모니터에 그립니다.
+        public static List<MonitorInfo> PickTargets(List<MonitorInfo> monitors, Settings s)
+        {
+            List<MonitorInfo> targets = new List<MonitorInfo>();
+            if (monitors == null || monitors.Count == 0) return targets;
+            if (s.AllMonitors)
+            {
+                targets.AddRange(monitors);
+                return targets;
+            }
+            if (!string.IsNullOrEmpty(s.MonitorId))
+            {
+                foreach (MonitorInfo m in monitors)
+                    if (string.Equals(m.Id, s.MonitorId, StringComparison.OrdinalIgnoreCase)) { targets.Add(m); return targets; }
+            }
+            foreach (MonitorInfo m in monitors) if (m.Primary) { targets.Add(m); return targets; }
+            targets.Add(monitors[0]);
+            return targets;
         }
 
         // 모니터 구성을 한 줄로(바뀌었는지 비교용)
@@ -272,17 +345,50 @@ namespace DesktopGCal
                 try { s.Save(); } catch (Exception ex) { Log.Error("설정 저장", ex); }
             }
 
-            List<MonitorInfo> targets = new List<MonitorInfo>();
-            if (s.AllMonitors) targets.AddRange(monitors);
             else
             {
-                foreach (MonitorInfo m in monitors) if (m.Primary) { targets.Add(m); break; }
-                if (targets.Count == 0) targets.Add(monitors[0]);
+                // 백업한 뒤에 새로 꽂은 모니터의 원래 배경화면도 적어 둡니다(달력을 끌 때 되돌릴 수 있게).
+                bool added = false;
+                foreach (MonitorInfo m in monitors)
+                {
+                    if (m.Id.Length == 0 || s.BackupWallpapers.ContainsKey(m.Id)) continue;
+                    try
+                    {
+                        string cur = dw.GetWallpaper(m.Id) ?? "";
+                        if (!IsOurs(cur)) { s.BackupWallpapers[m.Id] = cur; added = true; }
+                    }
+                    catch (Exception ex) { Log.Error("원래 배경화면 읽기", ex); }
+                }
+                if (added)
+                {
+                    try { s.Save(); } catch (Exception ex) { Log.Error("설정 저장", ex); }
+                }
             }
+
+            List<MonitorInfo> targets = PickTargets(monitors, s);
 
             try { dw.Enable(true); } catch (Exception) { }
 
             List<string> keep = new List<string>();
+
+            // 달력을 그리지 않는 모니터에 예전 달력 그림이 남아 있으면 원래 배경화면으로 되돌립니다.
+            // (주 모니터가 바뀌거나 보여 줄 모니터를 바꾼 경우. 그대로 두면 그 그림 파일이 지워져 빈 화면이 됩니다.)
+            foreach (MonitorInfo m in monitors)
+            {
+                if (targets.Contains(m)) continue;
+                try
+                {
+                    string cur = dw.GetWallpaper(m.Id) ?? "";
+                    if (!IsOurs(cur)) continue;
+                    string back = BackupFor(s, m.Id);
+                    if (back.Length > 0) dw.SetWallpaper(m.Id, back);
+                    else keep.Add(cur);   // 되돌릴 그림이 없으면 지금 그림을 지우지 않고 둡니다.
+                }
+                catch (Exception ex) { Log.Error("달력을 안 그리는 모니터 되돌리기", ex); }
+            }
+
+            LogLayout(monitors, targets, s);
+
             int index = 0;
             foreach (MonitorInfo m in targets)
             {
@@ -312,6 +418,48 @@ namespace DesktopGCal
             catch (Exception ex) { Log.Error("배경화면 맞춤 설정", ex); }
 
             CleanOld(keep);
+        }
+
+        // 그 모니터에 되돌릴 원래 그림. 그 모니터 것이 없으면 다른 모니터의 원래 그림을 씁니다. 없으면 "".
+        static string BackupFor(Settings s, string monitorId)
+        {
+            string v;
+            if (s.BackupWallpapers.TryGetValue(monitorId, out v) && !string.IsNullOrEmpty(v) && File.Exists(v)) return v;
+            foreach (KeyValuePair<string, string> kv in s.BackupWallpapers)
+                if (!string.IsNullOrEmpty(kv.Value) && File.Exists(kv.Value)) return kv.Value;
+            return "";
+        }
+
+        // 어느 모니터에 그렸는지 기록에 한 줄 남깁니다. 구성이나 설정이 바뀌었을 때만 적습니다.
+        static string lastLayoutLog = "";
+
+        static void LogLayout(List<MonitorInfo> monitors, List<MonitorInfo> targets, Settings s)
+        {
+            try
+            {
+                StringBuilder sb = new StringBuilder();
+                sb.Append("배경화면 적용: 모니터 ").Append(monitors.Count).Append("대");
+                for (int i = 0; i < monitors.Count; i++)
+                {
+                    MonitorInfo m = monitors[i];
+                    sb.Append(" [").Append(i + 1).Append(": ").Append(m.Bounds.Width).Append('x').Append(m.Bounds.Height)
+                      .Append(" @(").Append(m.Bounds.Left).Append(',').Append(m.Bounds.Top).Append(")")
+                      .Append(" 작업영역 ").Append(m.WorkArea.Width).Append('x').Append(m.WorkArea.Height)
+                      .Append(" 배율 ").Append(m.Scale.ToString("0.00", CultureInfo.InvariantCulture))
+                      .Append(m.Primary ? " 주" : "").Append(targets.Contains(m) ? " ←달력" : "").Append(']');
+                }
+                string want = s.AllMonitors ? "모든 모니터에" : (string.IsNullOrEmpty(s.MonitorId) ? "주 모니터에만" : "고른 모니터 하나에");
+                bool missing = !s.AllMonitors && !string.IsNullOrEmpty(s.MonitorId)
+                    && (targets.Count == 0 || !string.Equals(targets[0].Id, s.MonitorId, StringComparison.OrdinalIgnoreCase));
+                sb.Append(" · 설정: ").Append(want);
+                if (missing) sb.Append("(그 모니터가 연결돼 있지 않아 주 모니터에 그림)");
+                sb.Append(" · 여백 ").Append(s.MarginLeft).Append('/').Append(s.MarginTop).Append('/').Append(s.MarginRight).Append('/').Append(s.MarginBottom);
+                string line = sb.ToString();
+                if (line == lastLayoutLog) return;
+                lastLayoutLog = line;
+                Log.Write(line);
+            }
+            catch (Exception) { }
         }
 
         // IDesktopWallpaper 를 못 쓸 때: 주 모니터 크기로 한 장을 그려 설정합니다.

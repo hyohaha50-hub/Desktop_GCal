@@ -49,6 +49,9 @@ namespace DesktopGCal
         public bool WeekStartsMonday = false;
         public int RefreshMinutes = 5;
         public bool AllMonitors = false;
+        // 달력을 보여 줄 모니터 하나(윈도우가 알려 주는 모니터 id). 비어 있으면 주 모니터.
+        // AllMonitors 가 켜져 있으면 쓰지 않습니다. 그 모니터가 연결돼 있지 않으면 주 모니터에 그립니다.
+        public string MonitorId = "";
 
         // --- 원래 배경화면 백업 ---
         public bool BackupTaken = false;
@@ -109,17 +112,21 @@ namespace DesktopGCal
             if (BackgroundImagePath == null) BackgroundImagePath = "";
             if (string.IsNullOrEmpty(FontName)) FontName = "맑은 고딕";
             PanelOpacity = Clamp(PanelOpacity, 20, 100);
-            MarginLeft = Clamp(MarginLeft, 0, 60);
-            MarginTop = Clamp(MarginTop, 0, 60);
-            MarginRight = Clamp(MarginRight, 0, 60);
-            MarginBottom = Clamp(MarginBottom, 0, 60);
-            if (MarginLeft + MarginRight > 70) { MarginLeft = 10; MarginRight = 2; }
-            if (MarginTop + MarginBottom > 70) { MarginTop = 2; MarginBottom = 2; }
+            if (MonitorId == null) MonitorId = "";
+            // 여백은 각각 0~80. 달력 너비·높이가 화면의 20% 아래로 줄지 않게 반대쪽 여백을 줄입니다.
+            MarginLeft = Clamp(MarginLeft, 0, MaxMargin);
+            MarginTop = Clamp(MarginTop, 0, MaxMargin);
+            MarginRight = Clamp(MarginRight, 0, MaxMargin);
+            MarginBottom = Clamp(MarginBottom, 0, MaxMargin);
+            if (MarginLeft + MarginRight > MaxMargin) MarginRight = MaxMargin - MarginLeft;
+            if (MarginTop + MarginBottom > MaxMargin) MarginBottom = MaxMargin - MarginTop;
             FontScale = Clamp(FontScale, 50, 250);
             TitleLines = Clamp(TitleLines, 1, 2);
             RefreshMinutes = Clamp(RefreshMinutes, 1, 240);
             if (BackupLegacyPath == null) BackupLegacyPath = "";
         }
+
+        public const int MaxMargin = 80;
 
         static int Clamp(int v, int lo, int hi)
         {
@@ -133,7 +140,7 @@ namespace DesktopGCal
                 Theme, BackgroundKind, BackgroundColor, BackgroundImagePath,
                 PanelOpacity.ToString(), MarginLeft.ToString(), MarginTop.ToString(),
                 MarginRight.ToString(), MarginBottom.ToString(), FontName, FontScale.ToString(),
-                TitleLines.ToString(), WeekStartsMonday ? "M" : "S", AllMonitors ? "A" : "P" });
+                TitleLines.ToString(), WeekStartsMonday ? "M" : "S", AllMonitors ? "A" : "P", MonitorId });
         }
     }
 
