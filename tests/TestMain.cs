@@ -1,4 +1,4 @@
-// 시험용 실행 파일(리눅스 mono 에서 돌립니다). 배포물에는 넣지 않습니다.
+﻿// 시험용 실행 파일(리눅스 mono 에서 돌립니다). 배포물에는 넣지 않습니다.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -10,6 +10,7 @@ using DesktopGCal;
 
 static class TestMain
 {
+    [STAThread]
     static int Main(string[] args)
     {
         if (args.Length == 0) { Console.WriteLine("usage"); return 2; }
@@ -20,8 +21,142 @@ static class TestMain
             case "oauth": return OAuthFlow(args);
             case "unit": return Unit();
             case "icalfetch": return IcalFetch(args);
+            case "monitors": return Monitors(args);
+            case "shots": return Shots(args);
         }
         return 2;
+    }
+
+    // monitors [out폴더] : 이 PC 의 모니터를 읽어 적고(배경화면은 건드리지 않음), 지어낸 일정으로 모니터별 달력 그림을 저장합니다.
+    static int Monitors(string[] a)
+    {
+        Wallpaper.InitDpi();
+        List<MonitorInfo> list = Wallpaper.ListMonitors();
+        Console.WriteLine("모니터 " + list.Count + "대");
+        Settings s = new Settings();
+        List<MonitorInfo> targets = Wallpaper.PickTargets(list, s);
+        for (int i = 0; i < list.Count; i++)
+        {
+            MonitorInfo m = list[i];
+            Console.WriteLine("  " + Wallpaper.Describe(m, i + 1) + " 자리 " + m.Bounds + " 작업영역 " + m.WorkArea + " 배율 " + m.Scale.ToString("0.00", CultureInfo.InvariantCulture)
+                + " id " + (m.Id.Length > 0 ? "있음" : "없음") + (targets.Contains(m) ? " ←기본 설정에서 달력" : ""));
+        }
+        foreach (System.Windows.Forms.Screen sc in System.Windows.Forms.Screen.AllScreens)
+            Console.WriteLine("  Screen " + sc.Bounds + " 작업영역 " + sc.WorkingArea + (sc.Primary ? " 주" : ""));
+        if (a.Length < 2) return 0;
+        List<CalEvent> events = FakeEvents();
+        int[][] cases = new int[][] { new int[] { 10, 2, 2, 2 }, new int[] { 50, 0, 0, 50 }, new int[] { 60, 55, 2, 2 } };
+        for (int i = 0; i < list.Count; i++)
+        {
+            for (int c = 0; c < cases.Length; c++)
+            {
+                MonitorInfo m = list[i];
+                s.MarginLeft = cases[c][0]; s.MarginTop = cases[c][1]; s.MarginRight = cases[c][2]; s.MarginBottom = cases[c][3];
+                RenderRequest q = new RenderRequest();
+                q.ImageSize = m.Bounds.Size;
+                q.WorkArea = new Rectangle(m.WorkArea.Left - m.Bounds.Left, m.WorkArea.Top - m.Bounds.Top, m.WorkArea.Width, m.WorkArea.Height);
+                q.Scale = m.Scale;
+                q.Today = new DateTime(2026, 12, 21);
+                q.Events = events;
+                q.S = s;
+                using (Bitmap bmp = Renderer.Render(q))
+                    bmp.Save(Path.Combine(a[1], "mon" + (i + 1) + "_case" + (c + 1) + ".png"), ImageFormat.Png);
+            }
+        }
+        return 0;
+    }
+
+    static List<CalEvent> FakeEvents()
+    {
+        List<CalEvent> events = new List<CalEvent>();
+        string[] titles = new string[] { "보고서 초안", "회의 준비 (완료)", "현장 답사", "도면 검토 (완료)", "자료 정리", "점검", "주간 계획" };
+        for (int d = 1; d <= 31; d += 2)
+        {
+            for (int k = 0; k < 1 + d % 3; k++)
+            {
+                CalEvent e = new CalEvent();
+                e.Title = titles[(d + k) % titles.Length];
+                e.AllDay = true;
+                e.Start = new DateTime(2026, 12, d);
+                e.End = e.Start.AddDays(1);
+                e.ColorHex = e.Title.IndexOf("(완료)") >= 0 ? "#616161" : "#D50000";
+                e.Order = 1;
+                events.Add(e);
+            }
+        }
+        return events;
+    }
+
+    // shots out폴더 : 버전 2 에서 바뀐 창을 띄워 그림으로 저장합니다(설정 창 두 탭 × 두 방식, 위치 틀, 일정 적기).
+    // DESKTOPGCAL_DATA 를 빈 시험 폴더로 돌려 놓고 실행할 것.
+    static int Shots(string[] a)
+    {
+        Wallpaper.InitDpi();
+        System.Windows.Forms.Application.EnableVisualStyles();
+        string dir = a[1];
+        foreach (string mode in new string[] { "ical", "oauth" })
+        {
+            Settings s = new Settings();
+            s.Mode = mode;
+            FeedConfig f = new FeedConfig(); f.Name = "내 일정"; f.Color = "#D50000"; f.UrlProtected = "x";
+            s.Feeds.Add(f);
+            using (SettingsForm form = new SettingsForm(s, null, "마지막으로 읽은 시각 12월 21일 09:30 · 일정 34개"))
+            {
+                form.Show();
+                Pump();
+                Shot(form, Path.Combine(dir, "settings_" + mode + "_1.png"));
+                foreach (System.Windows.Forms.Control c in form.Controls)
+                {
+                    System.Windows.Forms.TabControl tc = c as System.Windows.Forms.TabControl;
+                    if (tc != null) tc.SelectedIndex = 1;
+                }
+                Pump();
+                Shot(form, Path.Combine(dir, "settings_" + mode + "_2.png"));
+                form.Close();
+            }
+        }
+        using (PositionForm pf = new PositionForm(new Settings(), Wallpaper.ListMonitors(), null))
+        {
+            pf.Opacity = 1;
+            pf.Show();
+            Pump();
+            Console.WriteLine("위치 틀 자리 " + pf.Bounds);
+            Shot(pf, Path.Combine(dir, "position_default.png"));
+            pf.Bounds = new Rectangle(pf.Left + pf.Width / 2, pf.Top, pf.Width / 2, pf.Height / 2);
+            Pump();
+            Console.WriteLine("위치 틀 자리(오른쪽 위 1/4) " + pf.Bounds);
+            Shot(pf, Path.Combine(dir, "position_quarter.png"));
+            pf.Size = pf.MinimumSize;
+            Pump();
+            Shot(pf, Path.Combine(dir, "position_min.png"));
+            pf.Close();
+        }
+        using (AddEventDialog ad = new AddEventDialog(null))
+        {
+            ad.Show();
+            Pump();
+            Shot(ad, Path.Combine(dir, "addevent.png"));
+            ad.Close();
+        }
+        return 0;
+    }
+
+    static void Pump()
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            System.Windows.Forms.Application.DoEvents();
+            System.Threading.Thread.Sleep(30);
+        }
+    }
+
+    static void Shot(System.Windows.Forms.Form form, string file)
+    {
+        using (Bitmap bmp = new Bitmap(form.Width, form.Height))
+        {
+            form.DrawToBitmap(bmp, new Rectangle(0, 0, form.Width, form.Height));
+            bmp.Save(file, ImageFormat.Png);
+        }
     }
 
     static List<CalEvent> LoadApiEvents(string file, CalendarInfo cal, int order)
@@ -181,6 +316,61 @@ static class TestMain
         Check(q["state"] == "ab+c" && q["code"] == "4/0A-b_c", "돌아온 주소에서 code/state 읽기");
         Check(GoogleApi.NewEventUrl("협의 & 점심", new DateTime(2026, 12, 31)) == "https://calendar.google.com/calendar/render?action=TEMPLATE&text=%ED%98%91%EC%9D%98%20%26%20%EC%A0%90%EC%8B%AC&dates=20261231/20270101", "새 일정 화면 주소(종일, 끝 날짜 다음 날)");
         Check(CalendarService.NormalizeUrl("https://A.com") == "https://a.com", "주소 다듬기(경로 없는 주소)");
+
+        // ---- 버전 2: 여백 한도, 모니터 고르기, 위치 틀 ----
+        Settings ms = new Settings();
+        ms.MarginLeft = 50; ms.MarginRight = 30; ms.MarginTop = 60; ms.MarginBottom = 20;
+        ms.Normalize();
+        Check(ms.MarginLeft == 50 && ms.MarginRight == 30 && ms.MarginTop == 60 && ms.MarginBottom == 20, "여백 합 80 까지는 그대로 둠(오른쪽 위 1/4 크기 가능)");
+        ms.MarginLeft = 70; ms.MarginRight = 40; ms.MarginTop = 95; ms.MarginBottom = 0;
+        ms.Normalize();
+        Check(ms.MarginLeft == 70 && ms.MarginRight == 10 && ms.MarginTop == 80 && ms.MarginBottom == 0, "여백이 넘치면 기본값으로 되돌리지 않고 반대쪽만 줄임(달력 최소 20%)");
+        Settings old = J.FromJson<Settings>("{\"Mode\":\"ical\",\"AllMonitors\":true,\"MarginLeft\":16,\"MarginRight\":7}");
+        old.Normalize();
+        Check(old.AllMonitors && old.MonitorId == "" && old.MarginLeft == 16 && old.MarginRight == 7, "버전 1 설정 파일을 그대로 읽음(MonitorId 없음)");
+
+        List<MonitorInfo> mons = new List<MonitorInfo>();
+        MonitorInfo m1 = new MonitorInfo(); m1.Id = "MON-A"; m1.Bounds = new Rectangle(0, 0, 2880, 1800); m1.WorkArea = new Rectangle(0, 0, 2880, 1704); m1.Primary = true; m1.Scale = 2f;
+        MonitorInfo m2 = new MonitorInfo(); m2.Id = "MON-B"; m2.Bounds = new Rectangle(2880, 0, 1920, 1080); m2.WorkArea = new Rectangle(2880, 0, 1920, 1032); m2.Scale = 1f;
+        mons.Add(m1); mons.Add(m2);
+        Settings ts = new Settings();
+        List<MonitorInfo> tg = Wallpaper.PickTargets(mons, ts);
+        Check(tg.Count == 1 && tg[0] == m1, "기본 설정: 주 모니터에만");
+        ts.MonitorId = "mon-b";
+        tg = Wallpaper.PickTargets(mons, ts);
+        Check(tg.Count == 1 && tg[0] == m2, "모니터를 골랐으면 그 모니터에만(id 대소문자 무시)");
+        ts.MonitorId = "MON-GONE";
+        tg = Wallpaper.PickTargets(mons, ts);
+        Check(tg.Count == 1 && tg[0] == m1, "고른 모니터가 없으면 주 모니터");
+        ts.AllMonitors = true;
+        Check(Wallpaper.PickTargets(mons, ts).Count == 2, "모든 모니터에");
+        m1.Primary = false;
+        ts.AllMonitors = false; ts.MonitorId = "";
+        tg = Wallpaper.PickTargets(mons, ts);
+        Check(tg.Count == 1 && tg[0] == m1, "주 모니터 표시가 없으면 첫 모니터");
+        m1.Primary = true;
+        Check(Wallpaper.PickTargets(new List<MonitorInfo>(), ts).Count == 0, "모니터 목록이 비면 대상 없음");
+
+        Rectangle pr = PositionForm.PanelRect(m2.WorkArea, 10, 2, 2, 2);
+        Check(pr == new Rectangle(2880 + 192, 21, 1690, 991), "여백 10/2/2/2 → 틀 사각형(둘째 모니터)");
+        PositionResult pos = PositionForm.ToMargins(pr, mons);
+        Check(pos.Left == 10 && pos.Top == 2 && pos.Right == 2 && pos.Bottom == 2 && pos.MonitorId == "MON-B" && !pos.Primary && pos.MonitorNumber == 2, "틀 사각형 → 여백 10/2/2/2, 둘째 모니터");
+        pos = PositionForm.ToMargins(new Rectangle(1440, 0, 1440, 852), mons);
+        Check(pos.Left == 50 && pos.Top == 0 && pos.Right == 0 && pos.Bottom == 50 && pos.Primary, "주 모니터 오른쪽 위 1/4 → 50/0/0/50");
+        pos = PositionForm.ToMargins(new Rectangle(2800, 900, 600, 400), mons);
+        Check(pos.MonitorId == "MON-B" && pos.Left == 0 && pos.Bottom == 0, "두 모니터에 걸치면 더 많이 걸친 쪽, 밖으로 나간 부분은 잘라 냄");
+        pos = PositionForm.ToMargins(new Rectangle(100, 100, 50, 40), mons);
+        Check(pos.Left + pos.Right <= 80 && pos.Top + pos.Bottom <= 80, "아주 작은 틀도 달력 최소 크기(20%)를 지킴");
+
+        Settings fs = new Settings();
+        Check(Renderer.SmallPanelFactor(fs) == 1f, "기본 여백에서는 글자 크기 그대로");
+        fs.MarginLeft = 16; fs.MarginRight = 7;
+        Check(Renderer.SmallPanelFactor(fs) == 1f, "여백을 조금 늘린 정도(16/7)로는 글자 크기 그대로");
+        fs.MarginLeft = 50; fs.MarginRight = 0; fs.MarginTop = 0; fs.MarginBottom = 50;
+        float sf = Renderer.SmallPanelFactor(fs);
+        Check(sf > 0.8f && sf < 0.83f, "1/4 크기 달력은 글자를 약 0.82배로");
+        fs.MarginLeft = 80;
+        Check(Renderer.SmallPanelFactor(fs) == 0.6f, "가장 작은 달력도 글자는 0.6배까지만 줄임");
 
         Console.WriteLine(failures == 0 ? "ALL PASS" : ("FAILURES: " + failures));
         return failures == 0 ? 0 : 1;
