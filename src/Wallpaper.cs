@@ -132,20 +132,89 @@ namespace DesktopGCal
             return PrimaryScale();
         }
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DisplayDevice
+        {
+            public int cb;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
+            public int StateFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern bool EnumDisplayDevices(string device, uint index, ref DisplayDevice dd, uint flags);
+
+        static bool lastUsedFallback = false;
+
+        // 모니터 장치 경로(IDesktopWallpaper 의 모니터 ID 와 같은 글자) → 그 모니터가 놓인 화면 사각형.
+        // 근거: EnumDisplayDevices 의 EDD_GET_DEVICE_INTERFACE_NAME (마이크로소프트 문서)
+        static Dictionary<string, Rectangle> DeviceRects()
+        {
+            Dictionary<string, Rectangle> map = new Dictionary<string, Rectangle>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                Screen[] screens = Screen.AllScreens;
+                for (uint a = 0; a < 64; a++)
+                {
+                    DisplayDevice ad = new DisplayDevice();
+                    ad.cb = Marshal.SizeOf(typeof(DisplayDevice));
+                    if (!EnumDisplayDevices(null, a, ref ad, 0)) break;
+                    if ((ad.StateFlags & 1) == 0) continue;   // 바탕화면에 붙어 있지 않은 출력
+                    Rectangle bounds = Rectangle.Empty;
+                    foreach (Screen sc in screens)
+                    {
+                        string name = sc.DeviceName ?? "";
+                        int z = name.IndexOf('\0');
+                        if (z >= 0) name = name.Substring(0, z);
+                        if (string.Equals(name, ad.DeviceName, StringComparison.OrdinalIgnoreCase)) { bounds = sc.Bounds; break; }
+                    }
+                    if (bounds.Width <= 0 || bounds.Height <= 0) continue;
+                    for (uint m = 0; m < 16; m++)
+                    {
+                        DisplayDevice md = new DisplayDevice();
+                        md.cb = Marshal.SizeOf(typeof(DisplayDevice));
+                        if (!EnumDisplayDevices(ad.DeviceName, m, ref md, 1)) break;
+                        if ((md.StateFlags & 1) == 0 || string.IsNullOrEmpty(md.DeviceID)) continue;   // 켜져 있는 모니터만
+                        map[md.DeviceID] = bounds;
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Error("화면 장치 목록 읽기", ex); }
+            return map;
+        }
+
         static List<MonitorInfo> ReadMonitors(IDesktopWallpaper dw)
         {
             List<MonitorInfo> list = new List<MonitorInfo>();
             uint count = dw.GetMonitorDevicePathCount();
             Screen[] screens = Screen.AllScreens;
+            Dictionary<string, Rectangle> byDevice = null;
+            bool usedFallback = false;
             for (uint i = 0; i < count; i++)
             {
                 try
                 {
                     string id = dw.GetMonitorDevicePathAt(i);
                     if (string.IsNullOrEmpty(id)) continue;
-                    NativeRect rc = dw.GetMonitorRECT(id);
-                    Rectangle b = Rectangle.FromLTRB(rc.Left, rc.Top, rc.Right, rc.Bottom);
-                    if (b.Width <= 0 || b.Height <= 0) continue;   // 지금 연결돼 있지 않은 모니터
+                    Rectangle b = Rectangle.Empty;
+                    try
+                    {
+                        NativeRect rc = dw.GetMonitorRECT(id);
+                        b = Rectangle.FromLTRB(rc.Left, rc.Top, rc.Right, rc.Bottom);
+                    }
+                    catch (Exception) { b = Rectangle.Empty; }
+                    if (b.Width <= 0 || b.Height <= 0)
+                    {
+                        // 윈도우 배경화면 기능이 위치를 못 알려 주면(E_FAIL) 화면 장치 목록에서 같은 모니터를 찾습니다.
+                        if (byDevice == null) byDevice = DeviceRects();
+                        Rectangle found;
+                        if (!byDevice.TryGetValue(id, out found)) continue;   // 지금 연결돼 있지 않은 모니터
+                        b = found;
+                        usedFallback = true;
+                    }
+                    if (b.Width <= 0 || b.Height <= 0) continue;
                     MonitorInfo m = new MonitorInfo();
                     m.Id = id;
                     m.Bounds = b;
@@ -182,6 +251,13 @@ namespace DesktopGCal
                 {
                     Log.Error("모니터 정보 읽기", ex);
                 }
+            }
+            if (usedFallback != lastUsedFallback)
+            {
+                lastUsedFallback = usedFallback;
+                Log.Write(usedFallback
+                    ? "모니터 위치를 배경화면 기능에서 읽지 못해 화면 장치 목록으로 짝지었습니다."
+                    : "모니터 위치를 배경화면 기능에서 다시 읽습니다.");
             }
             // 왼쪽 화면부터(같으면 위쪽부터) 번호를 매깁니다.
             list.Sort(delegate(MonitorInfo a, MonitorInfo c)
