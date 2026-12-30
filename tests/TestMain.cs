@@ -263,6 +263,22 @@ static class TestMain
         CalEvent z = new CalEvent(); z.AllDay = false; z.Start = new DateTime(2026, 12, 3, 9, 0, 0); z.End = z.Start;
         Check(z.Covers(new DateTime(2026, 12, 3)), "길이 0 일정도 그날에 표시");
 
+        // 완료 일정은 진행 중인 일정 아래로
+        DateTime sd = new DateTime(2026, 12, 3);
+        List<CalEvent> so = new List<CalEvent>();
+        string[] st = new string[] { "가 (완료)", "나", "휴일 (완료)", "다 (완료)", "라" };
+        for (int si = 0; si < st.Length; si++)
+        {
+            CalEvent se = new CalEvent(); se.Title = st[si]; se.AllDay = true; se.Start = sd; se.End = sd.AddDays(1);
+            se.HolidayCalendar = si == 2;
+            so.Add(se);
+        }
+        CalEvent sx = new CalEvent(); sx.Title = "마"; sx.AllDay = false; sx.Start = sd.AddHours(9); sx.End = sd.AddHours(10); so.Add(sx);
+        string sj = ""; foreach (CalEvent se in Renderer.EventsForDay(so, sd, "(완료)")) sj += se.Title + "|";
+        Check(sj == "휴일 (완료)|나|라|마|가 (완료)|다 (완료)|", "완료 일정은 아래로, 공휴일은 맨 위 그대로 (" + sj + ")");
+        sj = ""; foreach (CalEvent se in Renderer.EventsForDay(so, sd, "")) sj += se.Title + "|";
+        Check(sj == "휴일 (완료)|가 (완료)|나|다 (완료)|라|마|", "완료 표시가 비어 있으면 예전 순서 (" + sj + ")");
+
         // 시간 표기
         Check(Renderer.TimeLabel(new DateTime(2026, 1, 1, 15, 0, 0)) == "오후 3시", "15:00 → 오후 3시");
         Check(Renderer.TimeLabel(new DateTime(2026, 1, 1, 0, 30, 0)) == "오전 12:30", "00:30 → 오전 12:30");
