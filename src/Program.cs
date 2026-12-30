@@ -16,7 +16,7 @@ namespace DesktopGCal
     {
         public const string Title = "바탕화면 구글 캘린더";
 
-        public const string Version = "2.0.1";
+        public const string Version = "2.0.2";
         public const string ShowEventName = "Local\\DesktopGCal.ShowSettings";
         static bool errorShown;
 

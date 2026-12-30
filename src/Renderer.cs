@@ -83,6 +83,19 @@ namespace DesktopGCal
         // 그날 그릴 일정을 순서대로 고릅니다.
         public static List<CalEvent> EventsForDay(List<CalEvent> all, DateTime day)
         {
+            return EventsForDay(all, day, null);
+        }
+
+        // 제목에 완료 표시가 든 일정인지(공휴일 캘린더 일정은 빼고)
+        public static bool IsDone(CalEvent ev, string doneMarker)
+        {
+            if (string.IsNullOrEmpty(doneMarker) || ev.HolidayCalendar || ev.Title == null) return false;
+            return ev.Title.IndexOf(doneMarker, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // doneMarker 가 있으면 완료 일정을 진행 중인 일정 아래에 놓습니다.
+        public static List<CalEvent> EventsForDay(List<CalEvent> all, DateTime day, string doneMarker)
+        {
             List<KeyValuePair<int, CalEvent>> hits = new List<KeyValuePair<int, CalEvent>>();
             for (int i = 0; i < all.Count; i++)
             {
@@ -92,6 +105,8 @@ namespace DesktopGCal
             {
                 CalEvent a = x.Value, b = y.Value;
                 if (a.HolidayCalendar != b.HolidayCalendar) return a.HolidayCalendar ? -1 : 1;
+                bool da = IsDone(a, doneMarker), db = IsDone(b, doneMarker);
+                if (da != db) return da ? 1 : -1;
                 if (a.AllDay != b.AllDay) return a.AllDay ? -1 : 1;
                 if (a.AllDay)
                 {
@@ -287,7 +302,7 @@ namespace DesktopGCal
                             using (SolidBrush tb = new SolidBrush(pal.TodayCell)) g.FillRectangle(tb, cell);
                         }
 
-                        List<CalEvent> dayEvents = EventsForDay(q.Events, day);
+                        List<CalEvent> dayEvents = EventsForDay(q.Events, day, q.S == null ? null : q.S.DoneMarker);
                         bool holiday = false;
                         foreach (CalEvent ev in dayEvents) if (ev.PublicHoliday) { holiday = true; break; }
 
